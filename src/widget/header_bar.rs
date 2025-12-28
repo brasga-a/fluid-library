@@ -3,10 +3,11 @@
 
 use crate::cosmic_theme::{Density, Spacing};
 use crate::{Element, theme, widget};
+use crate::widget::button::Style;
 use apply::Apply;
 use derive_setters::Setters;
 use iced::Length;
-use iced_core::{Vector, Widget, widget::tree};
+use iced_core::{Background, Color, Vector, Widget, widget::tree};
 use std::{borrow::Cow, cmp};
 
 #[must_use]
@@ -447,40 +448,103 @@ impl<'a, Message: Clone + 'static> HeaderBar<'a, Message> {
 
     /// Creates the widget for window controls.
     fn window_controls(&mut self) -> Element<'a, Message> {
-        macro_rules! icon {
-            ($name:expr, $size:expr, $on_press:expr) => {{
-                let icon = {
-                    widget::icon::from_name($name)
-                        .apply(widget::button::icon)
-                        .padding(8)
-                };
+        fn traffic_light_color(color_type: &str, hovered: bool) -> Color {
+            match (color_type, hovered) {
+                ("close", false) => Color { r: 1.0, g: 0.373, b: 0.341, a: 1.0 },
+                ("close", true) => Color { r: 0.878, g: 0.267, b: 0.243, a: 1.0 },
+                ("minimize", false) => Color { r: 1.0, g: 0.741, b: 0.18, a: 1.0 },
+                ("minimize", true) => Color { r: 0.875, g: 0.635, b: 0.137, a: 1.0 },
+                ("maximize", false) => Color { r: 0.157, g: 0.784, b: 0.251, a: 1.0 },
+                ("maximize", true) => Color { r: 0.102, g: 0.678, b: 0.188, a: 1.0 },
+                _ => Color::TRANSPARENT,
+            }
+        }
 
-                icon.class(crate::theme::Button::HeaderBar)
+        fn traffic_light_style(color_type: &str) -> crate::theme::Button {
+            let color_type_active = color_type.to_string();
+            let color_type_hovered = color_type.to_string();
+            let color_type_pressed = color_type.to_string();
+            let color_type_disabled = color_type.to_string();
+
+            crate::theme::Button::Custom {
+                active: Box::new(move |_selected, theme| {
+                    let cosmic = theme.cosmic();
+                    let bg_color = traffic_light_color(&color_type_active, false);
+                    Style {
+                        background: Some(Background::Color(bg_color)),
+                        border_radius: cosmic.corner_radii.radius_xl.into(),
+                        icon_color: Some(Color::TRANSPARENT),
+                        ..Style::default()
+                    }
+                }),
+                hovered: Box::new(move |_selected, theme| {
+                    let cosmic = theme.cosmic();
+                    let bg_color = traffic_light_color(&color_type_hovered, true);
+                    Style {
+                        background: Some(Background::Color(bg_color)),
+                        border_radius: cosmic.corner_radii.radius_xl.into(),
+                        icon_color: None,
+                        ..Style::default()
+                    }
+                }),
+                pressed: Box::new(move |_selected, theme| {
+                    let cosmic = theme.cosmic();
+                    let bg_color = traffic_light_color(&color_type_pressed, true);
+                    Style {
+                        background: Some(Background::Color(bg_color)),
+                        border_radius: cosmic.corner_radii.radius_xl.into(),
+                        icon_color: None,
+                        ..Style::default()
+                    }
+                }),
+                disabled: Box::new(move |theme| {
+                    let cosmic = theme.cosmic();
+                    Style {
+                        background: Some(Background::Color(Color {
+                            a: 0.3,
+                            ..traffic_light_color(&color_type_disabled, false)
+                        })),
+                        border_radius: cosmic.corner_radii.radius_xl.into(),
+                        icon_color: Some(Color::TRANSPARENT),
+                        ..Style::default()
+                    }
+                }),
+            }
+        }
+
+        macro_rules! traffic_light {
+            ($color_type:expr, $icon_name:expr, $on_press:expr) => {{
+                widget::icon::from_name($icon_name)
+                    .apply(widget::button::icon)
+                    .padding(0)
+                    .icon_size(6)
+                    .width(Length::Fixed(12.0))
+                    .height(Length::Fixed(12.0))
+                    .class(traffic_light_style($color_type))
                     .selected(self.focused)
-                    .icon_size($size)
                     .on_press($on_press)
             }};
         }
 
         widget::row::with_capacity(3)
             .push_maybe(
+                self.on_close
+                    .take()
+                    .map(|m| traffic_light!("close", "window-close-symbolic", m)),
+            )
+            .push_maybe(
                 self.on_minimize
                     .take()
-                    .map(|m: Message| icon!("window-minimize-symbolic", 16, m)),
+                    .map(|m| traffic_light!("minimize", "window-minimize-symbolic", m)),
             )
             .push_maybe(self.on_maximize.take().map(|m| {
                 if self.maximized {
-                    icon!("window-restore-symbolic", 16, m)
+                    traffic_light!("maximize", "window-restore-symbolic", m)
                 } else {
-                    icon!("window-maximize-symbolic", 16, m)
+                    traffic_light!("maximize", "window-maximize-symbolic", m)
                 }
             }))
-            .push_maybe(
-                self.on_close
-                    .take()
-                    .map(|m| icon!("window-close-symbolic", 16, m)),
-            )
-            .spacing(theme::spacing().space_xxs)
+            .spacing(6)
             .apply(widget::container)
             .center_y(Length::Fill)
             .into()
